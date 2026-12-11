@@ -8,6 +8,7 @@
 
 import { empresaAtual, souAdmin, saldoContas, salvarConta, arquivarConta, fluxoCaixa } from './nucleo.js';
 import { esc, aviso, abrirModal, fecharModal, comBotao, moeda, dataBR } from './ui.js';
+import { gerarExtratoContas } from './relatorios.js';
 
 let _emp = null;
 let _saldos = [];
@@ -60,10 +61,13 @@ function pintar() {
 
     <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px">
       <h2 style="font-size:15px;margin:0">Fluxo de caixa${_fConta ? ` · ${esc(nomeDe[_fConta] || '')}` : ''}</h2>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <button class="botao" id="c-extrato" style="height:32px;font-size:13px">Baixar extrato (PDF)</button>
       <div class="abas" style="margin:0;border:none">
         <button class="aba ${_fTipo === '' ? 'ativa' : ''}" data-ftipo="">Tudo</button>
         <button class="aba ${_fTipo === 'entrada' ? 'ativa' : ''}" data-ftipo="entrada">Entradas</button>
         <button class="aba ${_fTipo === 'saida' ? 'ativa' : ''}" data-ftipo="saida">Saídas</button>
+      </div>
       </div>
     </div>
 
@@ -96,6 +100,8 @@ function pintar() {
   `;
 
   alvo.querySelector('#c-nova')?.addEventListener('click', () => modalConta(null, ''));
+  alvo.querySelector('#c-extrato')?.addEventListener('click', () =>
+    gerarExtratoContas({ empresa: _emp, saldos: _saldos, movimentos: mov, filtroConta: _fConta, filtroTipo: _fTipo }));
   alvo.querySelector('#c-nova2')?.addEventListener('click', () => modalConta(null, ''));
   alvo.querySelectorAll('[data-fconta]').forEach(el =>
     el.addEventListener('click', e => { if (e.target.closest('[data-editar-conta]')) return; _fConta = el.dataset.fconta; pintar(); }));
