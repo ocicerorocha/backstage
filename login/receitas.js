@@ -7,7 +7,7 @@
 
 import {
   listarFontesReceita, salvarFonteReceita, alternarFonteReceita, copiarFontesReceita,
-  listarReceitas, listarParcelasReceita, criarReceita, apagarReceita,
+  listarReceitas, listarParcelasReceita, criarReceita, apagarReceita, atualizarReceita,
   registrarRecebimento, estornarRecebimento, listarContas,
   listarEventos, empresaAtual,
   documentosDaReceita, anexarDocumento, apagarDocumento, linkDocumento,
@@ -352,6 +352,7 @@ function modalDetalhe(id, alvo) {
     <div class="modal-acoes">
       ${podeLancar && aberto && Number(r.recebido) <= 0.005
         ? `<button type="button" class="botao botao-perigo" id="rd-apagar" style="margin-right:auto">Apagar receita</button>` : ''}
+      ${podeLancar && aberto ? `<button type="button" class="botao" id="rd-editar">Editar</button>` : ''}
       <button type="button" class="botao" id="rd-fechar">Fechar</button>
     </div>
   `);
@@ -365,6 +366,7 @@ function modalDetalhe(id, alvo) {
   });
 
   document.getElementById('rd-fechar').addEventListener('click', fecharModal);
+  document.getElementById('rd-editar')?.addEventListener('click', () => modalEditar(id, alvo));
   document.getElementById('rd-apagar')?.addEventListener('click', async () => {
     if (!confirm('Apagar esta receita? Fica registrado na auditoria.')) return;
     try {
@@ -387,6 +389,82 @@ function modalDetalhe(id, alvo) {
         await abaReceitas(alvo);
       } catch (e) { aviso(e.message, 'erro'); }
     }));
+}
+
+/* ── editar receita ────────────────────────────────── */
+
+function modalEditar(id, alvo) {
+  const r = _receitas.find(x => x.id === id);
+  if (!r) return;
+  const parcelas = _parcelas.filter(x => x.receita_id === id);
+  const unica = parcelas.length === 1 ? parcelas[0] : null;
+  // a fonte atual aparece mesmo se estiver desativada
+  const fontes = _fontes.filter(f => f.ativa || f.id === r.fonte_receita_id);
+
+  abrirModal('Editar receita', `
+    <form id="fre">
+      <div class="linha linha-2">
+        <div class="campo">
+          <label for="re-fonte">Fonte</label>
+          <select class="controle" id="re-fonte">
+            ${fontes.map(f => `<option value="${esc(f.id)}" ${f.id === r.fonte_receita_id ? 'selected' : ''}>${esc(f.nome)}${f.ativa ? '' : ' (desativada)'}</option>`).join('')}
+          </select>
+        </div>
+        <div class="campo">
+          <label for="re-prev">Valor previsto</label>
+          <input class="controle" id="re-prev" data-moeda value="${Number(r.valor_previsto || 0).toFixed(2)}" ${unica ? '' : 'disabled'}>
+          <div class="dica">${unica
+            ? `Já recebido: ${moeda(r.recebido)}.`
+            : 'Com mais de uma parcela, o valor não é editado aqui.'}</div>
+        </div>
+      </div>
+      <div class="campo">
+        <label for="re-desc">Descrição</label>
+        <input class="controle" id="re-desc" value="${esc(r.descricao || '')}">
+      </div>
+      <div class="campo">
+        <label for="re-pagador">Pagador</label>
+        <input class="controle" id="re-pagador" value="${esc(r.pagador || '')}">
+      </div>
+      <div class="campo">
+        <label for="re-obs">Observações</label>
+        <textarea class="controle" id="re-obs">${esc(r.observacoes || '')}</textarea>
+      </div>
+      <div class="modal-acoes">
+        <button type="button" class="botao" id="re-cancelar">Cancelar</button>
+        <button type="submit" class="botao botao-primario" id="re-salvar">Salvar</button>
+      </div>
+    </form>
+  `);
+
+  const q = s => document.querySelector(s);
+  aplicarMascaraMoeda();
+  q('#re-cancelar').addEventListener('click', () => { fecharModal(); modalDetalhe(id, alvo); });
+  q('#fre').addEventListener('submit', async e => {
+    e.preventDefault();
+    const dados = {
+      fonte_receita_id: q('#re-fonte').value,
+      descricao: q('#re-desc').value,
+      pagador: q('#re-pagador').value,
+      observacoes: q('#re-obs').value,
+    };
+    if (unica) {
+      const prev = lerMoeda(q('#re-prev'));
+      if (prev <= 0) return aviso('Informe o valor previsto.', 'aviso');
+      if (prev + 0.005 < Number(r.recebido || 0)) {
+        return aviso(`O previsto não pode ficar abaixo do já recebido (${moeda(r.recebido)}).`, 'aviso');
+      }
+      dados.valor_previsto = prev;
+    }
+    await comBotao(q('#re-salvar'), async () => {
+      try {
+        await atualizarReceita(id, dados, unica ? unica.id : null);
+        aviso('Receita atualizada.');
+        fecharModal();
+        await abaReceitas(alvo);
+      } catch (err) { aviso(err.message, 'erro'); }
+    });
+  });
 }
 
 /* ── registrar recebimento ─────────────────────────── */
