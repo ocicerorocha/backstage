@@ -1058,6 +1058,29 @@ export async function apagarReceita(id) {
   if (error) throw new Error(traduzErro(error.message));
 }
 
+/**
+ * Edita os dados de uma receita (fonte, descrição, pagador, observações).
+ * Se `parcelaUnica` vier com o id da única parcela, também muda o valor
+ * previsto e o valor dessa parcela juntos (para não descasarem).
+ */
+export async function atualizarReceita(id, dados, parcelaUnica = null) {
+  const linha = {
+    fonte_receita_id: dados.fonte_receita_id || null,
+    descricao: dados.descricao?.trim() || null,
+    pagador: dados.pagador?.trim() || null,
+    observacoes: dados.observacoes?.trim() || null,
+  };
+  if (parcelaUnica && dados.valor_previsto != null) linha.valor_previsto = Number(dados.valor_previsto);
+  const { data, error } = await bd.from('receita').update(linha).eq('id', id).select('id');
+  if (error) throw new Error(traduzErro(error.message));
+  if (!data || !data.length) throw new Error('Sem permissão para editar esta receita.');
+  if (parcelaUnica && dados.valor_previsto != null) {
+    const { error: e2 } = await bd.from('receita_parcela')
+      .update({ valor: Number(dados.valor_previsto) }).eq('id', parcelaUnica);
+    if (e2) throw new Error(traduzErro(e2.message));
+  }
+}
+
 // Recebimento é imutável: registra-se, não se corrige nem apaga.
 export async function registrarRecebimento(parcelaId, dados) {
   const { data, error } = await bd
